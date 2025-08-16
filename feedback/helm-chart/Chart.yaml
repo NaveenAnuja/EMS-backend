@@ -1,0 +1,4 @@
+apiVersion: v2
+name: tacniz
+version: 0.1.0
+description: A Helm chart for tacniz

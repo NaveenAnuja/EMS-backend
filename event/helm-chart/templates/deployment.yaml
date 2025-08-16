@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tacniz-{{ .Release.Name }}-deployment
+  labels:
+    app: {{ .Release.Name }}
+spec:
+  replicas: {{ .Values.deployment.replicas }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}
+    spec:
+      nodeSelector:
+        eks.amazonaws.com/nodegroup: {{ .Values.nodeGroup }}
+      containers:
+      - name: tacniz-{{ .Release.Name }}-service
+        image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+        ports:
+        - containerPort: {{ .Values.containerPort }}
+        env:
+        - name:  PORT
+          value: "{{ .Values.containerPort }}"
+        - name:  AWS_REGION
+          value: {{ .Values.secret.awsRegion }}
+        - name:  AWS_ACCESS_KEY_ID
+          valueFrom:
+              secretKeyRef:
+                name: tacniz-{{ .Release.Name }}-secret
+                key: awsAccessKeyId
+        - name:  AWS_SECRET_ACCESS_KEY
+          valueFrom:
+              secretKeyRef:
+                name: tacniz-{{ .Release.Name }}-secret
+                key: awsSecretAccessKey
+        - name: S3_BUCKET_NAME
+          value: {{ .Values.s3Bucket }}

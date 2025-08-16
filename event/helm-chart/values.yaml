@@ -1,0 +1,12 @@
+image:
+  pullPolicy: IfNotPresent
+
+deployment:
+  replicas: 1
+
+service:
+  type: ClusterIP
+  port: 80
+
+containerPort: 4001
+s3Bucket: tacniz-intern

@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+.env
+# Logs
+*.log
+
+# Coverage reports
+coverage/
+
+# Runtime data
+pids*.pid
+
+# Caching
+.npm
+
+# IDE and editor specific files
+.vscode/
+.idea/
+.eslintcache
+.stylelintcache
+
+# Temporary test output
+*.tmp
+*.out
+
+# Optional: Environment variables
+.env*  # Ignores all files starting with ".env"
+
+# Specific build artifacts (uncomment based on your build tool)
+# Webpack
+dist/
+
+# Parcel
+.cache
+.parcel-cache
+
+# Next.js
+.next
+out
+
+# Nuxt.js
+.nuxt
+dist
+
+# Gatsby
+.cache/  # Comment out if you use Gatsby and not Next.js
+
+# Serverless
+.serverless/
+
+# Specific linters and formatters
+.eslintignore
+.prettierrc
+
+# Optional: TypeScript cache
+*.tsbuildinfo

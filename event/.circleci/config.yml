@@ -1,0 +1,124 @@
+version: 2.1
+
+orbs:
+  aws-cli: circleci/aws-cli@5.2.0
+
+commands:
+  install_tools:
+    steps:
+      - run:
+          name: Install Helm and kubectl
+          command: |
+            # Install Helm
+            curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+            # Install kubectl
+            curl -LO "https://storage.googleapis.com/kubernetes-release/release/$(curl -s https://storage.googleapis.com/kubernetes-release/release/stable.txt)/bin/linux/amd64/kubectl"
+            chmod +x ./kubectl
+            sudo mv ./kubectl /usr/local/bin/kubectl
+  configure_aws:
+    steps:
+      - run:
+          name: Configure AWS CLI
+          command: |
+            aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
+            aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
+            aws configure set region $AWS_DEFAULT_REGION
+
+jobs:
+  sonar_scan:
+    docker:
+      - image: cimg/node:22.11
+    working_directory: ~/repo
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - npm-deps-{{ checksum "package-lock.json" }}
+            - npm-deps-
+      - run:
+          name: Install Dependencies
+          command: npm install
+      - save_cache:
+          paths:
+            - node_modules
+          key: npm-deps-{{ checksum "package-lock.json" }}
+      - run:
+          name: Install SonarQube Scanner
+          command: npm install -D sonarqube-scanner
+      - run:
+          name: Run SonarQube Scan
+          command: ./node_modules/.bin/sonar-scanner \
+            -Dsonar.projectKey=$CIRCLE_PROJECT_REPONAME \
+            -Dsonar.sources=. \
+            -Dsonar.host.url=$SONAR_HOST_URL \
+            -Dsonar.login=$SONAR_TOKEN
+
+  build:
+    docker:
+      - image: cimg/node:22.11
+    steps:
+      - checkout
+      - setup_remote_docker
+      - run:
+          name: Build Docker Image
+          command: docker build -t $CIRCLE_PROJECT_REPONAME:$CIRCLE_SHA1 .
+      - aws-cli/install
+      - configure_aws
+      - run:
+          name: Create ECR Repository (if it does not exist)
+          command: |
+            aws ecr describe-repositories --repository-names $CIRCLE_PROJECT_REPONAME --no-cli-pager || \
+            aws ecr create-repository --repository-name $CIRCLE_PROJECT_REPONAME --no-cli-pager
+      - run:
+          name: Authenticate to ECR
+          command: |
+            aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+      - run:
+          name: Tag Docker Image
+          command: docker tag $CIRCLE_PROJECT_REPONAME:$CIRCLE_SHA1 $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$CIRCLE_PROJECT_REPONAME:$CIRCLE_SHA1
+      - run:
+          name: Push Docker Image to ECR
+          command: docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$CIRCLE_PROJECT_REPONAME:$CIRCLE_SHA1
+
+  deploy:
+    docker:
+      - image: cimg/node:22.11
+    steps:
+      - checkout
+      - install_tools
+      - aws-cli/install
+      - configure_aws
+      - run:
+          name: Update kubeconfig for EKS
+          command: |
+            aws eks update-kubeconfig --name $EKS_CLUSTER_NAME --region $AWS_DEFAULT_REGION --role-arn arn:aws:iam::$AWS_ACCOUNT_ID:role/$EKS_ROLE_NAME
+            kubectl config current-context
+      - run:
+          name: Deploy Helm chart
+          command: |
+            helm upgrade --install $CIRCLE_PROJECT_REPONAME ./helm-chart \
+              --set image.repository=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$CIRCLE_PROJECT_REPONAME \
+              --set image.tag=$CIRCLE_SHA1 \
+              --set nodeGroup=$NODE_GROUP \
+              --set secret.awsRegion=$AWS_DEFAULT_REGION \
+              --set secret.awsAccessKeyId=$TACNIZ_ACCESS_KEY_ID \
+              --set secret.awsSecretAccessKey=$TACNIZ_SECRET_ACCESS_KEY
+      - run:
+          name: Check Deployment Status
+          command: kubectl rollout status deployment/tacniz-$CIRCLE_PROJECT_REPONAME-deployment
+
+workflows:
+  build_and_deploy:
+    jobs:
+      - build:
+          context: tacniz
+          filters:
+            branches:
+              only: develop
+      - deploy:
+          requires:
+            - build
+          context: tacniz
+          filters:
+            branches:
+              only: develop

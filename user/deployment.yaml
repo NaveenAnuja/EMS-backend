@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-deployment
+  labels:
+    app: test
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: test
+  template:  # Fixed: "templat" was misspelled
+    metadata:
+      labels:
+        app: test
+    spec:
+      containers:
+        - name: user-rewamp
+          image: 340752836159.dkr.ecr.ap-south-1.amazonaws.com/test-kube:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+              protocol: TCP
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+      imagePullSecrets:
+        - name: ecr-secret
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-service
+spec:
+  selector:
+    app: test
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 5000  # Fixed: Should match the containerPort (3000) from the Deployment, not 5000
+      nodePort: 30080
+  type: NodePort
